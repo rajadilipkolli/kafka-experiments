@@ -19,7 +19,7 @@
         <spotless.version>3.12.0</spotless.version>
         <springdoc-openapi.version>3.2.1</springdoc-openapi.version>
         <!-- Use the Swagger Core 3 compatible snapshot until Springwolf publishes a stable release. -->
-        <springwolf.version>2.10.0-SNAPSHOT</springwolf.version>
+        <springwolf.version>3.0.0</springwolf.version>
     </properties>
 
     <dependencies>
