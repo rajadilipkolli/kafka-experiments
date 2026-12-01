@@ -18,7 +18,6 @@
         <java.version>25</java.version>
         <spotless.version>3.12.0</spotless.version>
         <springdoc-openapi.version>3.2.1</springdoc-openapi.version>
-        <!-- Use the Swagger Core 3 compatible snapshot until Springwolf publishes a stable release. -->
         <springwolf.version>3.0.0</springwolf.version>
     </properties>
 
@@ -55,10 +54,16 @@
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc-openapi.version}</version>
         </dependency>
-        <!-- Provides the documentation API -->
+        <!-- Generates Kafka AsyncAPI documentation -->
         <dependency>
             <groupId>io.github.springwolf</groupId>
             <artifactId>springwolf-kafka</artifactId>
+            <version>${springwolf.version}</version>
+        </dependency>
+        <!-- Exposes the AsyncAPI HTTP endpoints -->
+        <dependency>
+            <groupId>io.github.springwolf</groupId>
+            <artifactId>springwolf-web</artifactId>
             <version>${springwolf.version}</version>
         </dependency>
         <!-- Provides the UI - optional (recommended) -->
