@@ -100,6 +100,11 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-grafana</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-kafka</artifactId>
             <scope>test</scope>
         </dependency>
@@ -165,7 +170,7 @@
                 <configuration>
                     <java>
                         <palantirJavaFormat>
-                            <version>2.83.0</version>
+                            <version>2.103.0</version>
                         </palantirJavaFormat>
                         <importOrder/>
                         <removeUnusedImports/>
@@ -183,7 +188,7 @@
             </plugin>
         </plugins>
     </build>
- 
+
     <repositories>
         <repository>
             <id>sonatype-central-snapshots</id>

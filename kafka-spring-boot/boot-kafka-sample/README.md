@@ -66,7 +66,12 @@ curl -X POST http://localhost:8080/listeners \
 - `404 Not Found`: Specified listener container ID not found
 
 ### URLS
-* KafkaUI : http://localhost:8080/springwolf/asyncapi-ui.html
+* Springwolf AsyncAPI UI : http://localhost:8080/springwolf/asyncapi-ui.html
+
+### Springwolf Publishing Customization
+
+- **Testcontainers (`ContainerConfig`)**: `@ServiceConnection` alone provides `KafkaConnectionDetails` without setting `spring.kafka.bootstrap-servers`, which Springwolf's property placeholders (`springwolf.docket.servers.kafka.host` and `springwolf.plugin.kafka.publishing.producer.bootstrap-servers`) rely on. `ContainerConfig` registers a `DynamicPropertyRegistrar` (`kafkaProperties`) for `spring.kafka.bootstrap-servers`, so Springwolf automatically connects to the Testcontainers broker in `TestBootKafkaSampleApplication` (dev mode) and `KafkaSampleIntegrationTest`.
+- **Mandatory `UUID` key (`SpringwolfConfig`)**: Publishing from the Springwolf UI calls `SpringwolfKafkaController` -> `SpringwolfKafkaPublisher.send(...)` directly (not `Sender.send(...)`), passing the `bindings.key` string (or `null` when omitted). Since `Receiver1` requires `@Header(KafkaHeaders.RECEIVED_KEY) UUID key` and consumers use `UUIDDeserializer`, `SpringwolfConfig` wraps `SpringwolfKafkaPublisher` to generate `UUID.randomUUID().toString()` when no key is provided or validate `UUID.fromString(...)` when one is supplied, using `StringSerializer` on the Springwolf producer.
 
 ### Backpressure
 

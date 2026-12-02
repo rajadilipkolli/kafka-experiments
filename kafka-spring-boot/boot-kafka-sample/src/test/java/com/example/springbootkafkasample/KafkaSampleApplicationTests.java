@@ -2,11 +2,17 @@ package com.example.springbootkafkasample;
 
 import static com.example.springbootkafkasample.config.Initializer.TOPIC_TEST_1;
 import static com.example.springbootkafkasample.config.Initializer.TOPIC_TEST_2;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.springbootkafkasample.service.listener.Receiver2;
+import java.time.Duration;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -38,6 +44,9 @@ class KafkaSampleApplicationTests {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private Receiver2 receiver2;
+
     @BeforeAll
     void setUp() {
         // wait until the partitions are assigned
@@ -66,6 +75,75 @@ class KafkaSampleApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.channels.test_1.messages['com.example.springbootkafkasample.dto.MessageDTO']")
                         .exists());
+    }
+
+    @Test
+    void publishesMessageViaSpringwolf() throws Exception {
+        this.mockMvc.perform(get("/springwolf/plugin/kafka/publish")).andExpect(status().isOk());
+
+        String uniqueMsg = "springwolfTest-" + UUID.randomUUID();
+        String requestBody = """
+                {
+                    "payload": "{\\"topic\\":\\"test_1\\",\\"msg\\":\\"%s\\"}",
+                    "type": "com.example.springbootkafkasample.dto.MessageDTO",
+                    "headers": {},
+                    "bindings": {}
+                }
+                """.formatted(uniqueMsg);
+
+        this.mockMvc
+                .perform(post("/springwolf/plugin/kafka/publish")
+                        .param("topic", TOPIC_TEST_1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isOk());
+
+        await().pollInterval(Duration.ofMillis(200))
+                .atMost(Duration.ofSeconds(15))
+                .untilAsserted(
+                        () -> assertThat(receiver2.hasSeenMessage(uniqueMsg)).isTrue());
+
+        String explicitKeyMsg = "springwolfExplicitKey-" + UUID.randomUUID();
+        String explicitKeyBody = """
+                {
+                    "payload": "{\\"topic\\":\\"test_1\\",\\"msg\\":\\"%s\\"}",
+                    "type": "com.example.springbootkafkasample.dto.MessageDTO",
+                    "headers": {},
+                    "bindings": {
+                        "key": "%s"
+                    }
+                }
+                """.formatted(explicitKeyMsg, UUID.randomUUID());
+
+        this.mockMvc
+                .perform(post("/springwolf/plugin/kafka/publish")
+                        .param("topic", TOPIC_TEST_1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(explicitKeyBody))
+                .andExpect(status().isOk());
+
+        await().pollInterval(Duration.ofMillis(200))
+                .atMost(Duration.ofSeconds(15))
+                .untilAsserted(() ->
+                        assertThat(receiver2.hasSeenMessage(explicitKeyMsg)).isTrue());
+
+        String invalidKeyBody = """
+                {
+                    "payload": "{\\"topic\\":\\"test_1\\",\\"msg\\":\\"badKey\\"}",
+                    "type": "com.example.springbootkafkasample.dto.MessageDTO",
+                    "headers": {},
+                    "bindings": {
+                        "key": "not-a-uuid"
+                    }
+                }
+                """;
+
+        this.mockMvc
+                .perform(post("/springwolf/plugin/kafka/publish")
+                        .param("topic", TOPIC_TEST_1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidKeyBody))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
