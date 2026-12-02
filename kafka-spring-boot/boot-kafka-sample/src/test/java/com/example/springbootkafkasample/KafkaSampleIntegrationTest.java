@@ -24,7 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(classes = {ContainerConfig.class})
 @AutoConfigureMockMvc
@@ -35,7 +35,7 @@ class KafkaSampleIntegrationTest {
     private MockMvcTester mockMvcTester;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper jsonMapper;
 
     @Autowired
     private Receiver2 receiver2;
@@ -64,7 +64,7 @@ class KafkaSampleIntegrationTest {
         this.mockMvcTester
                 .post()
                 .uri("/messages")
-                .content(this.objectMapper.writeValueAsString(new MessageDTO("test_1", uniqueMsg)))
+                .content(this.jsonMapper.writeValueAsString(new MessageDTO("test_1", uniqueMsg)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .exchange()
                 .assertThat()
@@ -84,7 +84,7 @@ class KafkaSampleIntegrationTest {
         this.mockMvcTester
                 .post()
                 .uri("/messages")
-                .content(this.objectMapper.writeValueAsString(new MessageDTO("test_1", "")))
+                .content(this.jsonMapper.writeValueAsString(new MessageDTO("test_1", "")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .assertThat()
                 .hasStatusOk();
@@ -93,6 +93,51 @@ class KafkaSampleIntegrationTest {
                 .atMost(Duration.ofSeconds(15))
                 .untilAsserted(() ->
                         assertThat(receiver2.getDeadLetterLatch().getCount()).isZero());
+    }
+
+    @Test
+    @Order(103)
+    void publishViaSpringwolfWithTestcontainers() {
+        this.mockMvcTester
+                .get()
+                .uri("/springwolf/plugin/kafka/publish")
+                .assertThat()
+                .hasStatusOk();
+
+        this.mockMvcTester
+                .get()
+                .uri("/springwolf/docs")
+                .accept(MediaType.APPLICATION_JSON)
+                .assertThat()
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.servers.kafka.host")
+                .asString()
+                .isNotEqualTo("localhost:9092");
+
+        String uniqueMsg = "springwolfTc-" + UUID.randomUUID();
+        String requestBody = """
+                {
+                    "payload": "{\\"topic\\":\\"test_1\\",\\"msg\\":\\"%s\\"}",
+                    "type": "com.example.springbootkafkasample.dto.MessageDTO",
+                    "headers": {},
+                    "bindings": {}
+                }
+                """.formatted(uniqueMsg);
+
+        this.mockMvcTester
+                .post()
+                .uri("/springwolf/plugin/kafka/publish")
+                .param("topic", "test_1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody)
+                .assertThat()
+                .hasStatusOk();
+
+        await().pollInterval(Duration.ofMillis(200))
+                .atMost(Duration.ofSeconds(15))
+                .untilAsserted(
+                        () -> assertThat(receiver2.hasSeenMessage(uniqueMsg)).isTrue());
     }
 
     @Test
@@ -178,7 +223,7 @@ class KafkaSampleIntegrationTest {
         this.mockMvcTester
                 .post()
                 .uri("/listeners")
-                .content(this.objectMapper.writeValueAsString(
+                .content(this.jsonMapper.writeValueAsString(
                         new KafkaListenerRequest("topic_2_Listener-dlt", Operation.STOP)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .assertThat()
@@ -189,7 +234,7 @@ class KafkaSampleIntegrationTest {
         this.mockMvcTester
                 .post()
                 .uri("/listeners")
-                .content(this.objectMapper.writeValueAsString(
+                .content(this.jsonMapper.writeValueAsString(
                         new KafkaListenerRequest("topic_2_Listener-dlt", Operation.START)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .assertThat()
@@ -201,12 +246,12 @@ class KafkaSampleIntegrationTest {
 
     @Test
     @Order(3)
-    void invalidContainerOperation() throws Exception {
+    void invalidContainerOperation() {
         this.mockMvcTester
                 .post()
                 .uri("/listeners")
-                .content(objectMapper.writeValueAsString(
-                        new KafkaListenerRequest("invalid-container-id", Operation.STOP)))
+                .content(
+                        jsonMapper.writeValueAsString(new KafkaListenerRequest("invalid-container-id", Operation.STOP)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .assertThat()
                 .hasStatus(HttpStatus.BAD_REQUEST)
