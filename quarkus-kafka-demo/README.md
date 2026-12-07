@@ -46,4 +46,9 @@ You should see the consumer print the message to the application logs.
 #### Known Limitations
 - **HTTP latency includes broker acknowledgment**: With `waitForWriteCompletion=true` (the default in SmallRye Kafka), the HTTP response waits for acknowledgment up to `app.producer.send-timeout` (default 10 seconds). A timeout returns 503; the send can still succeed later without changing the HTTP response, so retries may duplicate messages.
 - **SmallRye pausing behavior**: When no requests are emitted or the internal buffer fills (`max-queue-size-factor`), the consumer pauses Kafka partition polling.
+- **Multi-instance deployments**:
+  - `mp.messaging.incoming.demo-in.group.id` defaults to `quarkus-kafka-demo` (`KAFKA_CONSUMER_GROUP_ID`) and uses `CooperativeStickyAssignor` so multiple nodes share topic partitions without stop-the-world rebalances during rolling restarts. Ensure `demo-topic` has at least as many partitions as consumer instances.
+  - Externalize cluster settings via `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC`, `KAFKA_CONSUMER_GROUP_ID`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `QUARKUS_HTTP_PORT`, and `QUARKUS_SHUTDOWN_TIMEOUT` (default `15s` for graceful drain).
+  - Probes are exposed at `/q/health/live` and `/q/health/ready`, and all three OpenTelemetry signals (traces, metrics, and logs) are exported via OTLP/HTTP (`http/protobuf`) to `OTEL_EXPORTER_OTLP_ENDPOINT` (default `http://localhost:4318`).
+  - `KafkaConsumerBean`'s in-memory `received` queue is per-instance for test verification only, not shared across nodes.
 - Global request-rate limiting belongs to infrastructure layers.

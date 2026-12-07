@@ -1,5 +1,6 @@
 package com.example.quarkuskafkademo;
 
+import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
@@ -18,8 +19,11 @@ import org.jboss.logging.Logger;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+@ApplicationScoped
 @Path("/produce")
 public class ProducerResource {
+
+    private static final Logger LOG = Logger.getLogger(ProducerResource.class);
 
     @Inject
     @Channel("demo-out")
@@ -32,48 +36,40 @@ public class ProducerResource {
     @ConfigProperty(name = "app.producer.send-timeout", defaultValue = "10s")
     Duration sendTimeout;
 
-    private static final Logger LOG = Logger.getLogger(ProducerResource.class);
-
     /**
      * Forwards the raw JSON string to the outgoing channel and awaits acknowledgment.
      * The configured send timeout bounds the response wait without canceling the original send.
      *
-     * @return HTTP 202 after acknowledgment, or HTTP 503 on send failure, buffer overflow, or timeout
+     * @return HTTP 202 after acknowledgment, HTTP 400 if the payload is blank, or HTTP 503 on send
+     *     failure, buffer overflow, or timeout
      */
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     public CompletionStage<Response> produce(String jsonPayload) {
-        try {
-            return emitter.send(jsonPayload)
-                    .toCompletableFuture()
-                    .copy()
-                    .orTimeout(sendTimeout.toMillis(), TimeUnit.MILLISECONDS)
-                    .thenApply(v -> Response.accepted().build())
-                    .exceptionally(t -> {
-                        LOG.error("Failed to produce message", t);
-                        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                                .entity("Service unavailable: Kafka producer failure")
-                                .build();
-                    });
-        } catch (Exception e) {
-            LOG.error("Synchronous overflow or failure producing message", e);
-            return CompletableFuture.completedFuture(Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                    .entity("Service unavailable: Kafka producer failure")
+        if (jsonPayload == null || jsonPayload.isBlank()) {
+            return CompletableFuture.completedFuture(Response.status(Response.Status.BAD_REQUEST)
+                    .entity("Request body must not be blank")
                     .build());
         }
+        return sendAndAwaitAck(jsonPayload);
     }
 
     /**
      * Serializes the message with Jackson and emits the JSON, awaiting acknowledgment.
      * The configured send timeout bounds the response wait without canceling the original send.
      *
-     * @return HTTP 202 after acknowledgment, HTTP 500 on a Jackson serialization error, or HTTP 503
-     *     on send failure, buffer overflow, or timeout
+     * @return HTTP 202 after acknowledgment, HTTP 400 if the body is missing, HTTP 500 on a Jackson
+     *     serialization error, or HTTP 503 on send failure, buffer overflow, or timeout
      */
     @POST
     @Path("/pojo")
     @Consumes(MediaType.APPLICATION_JSON)
     public CompletionStage<Response> producePojo(MessageDto dto) {
+        if (dto == null) {
+            return CompletableFuture.completedFuture(Response.status(Response.Status.BAD_REQUEST)
+                    .entity("Request body must not be null")
+                    .build());
+        }
         String json;
         try {
             json = mapper.writeValueAsString(dto);
@@ -82,24 +78,29 @@ public class ProducerResource {
             return CompletableFuture.completedFuture(
                     Response.serverError().entity("failed to serialize message").build());
         }
+        return sendAndAwaitAck(json);
+    }
 
+    private CompletionStage<Response> sendAndAwaitAck(String payload) {
         try {
-            return emitter.send(json)
+            return emitter.send(payload)
                     .toCompletableFuture()
                     .copy()
                     .orTimeout(sendTimeout.toMillis(), TimeUnit.MILLISECONDS)
                     .thenApply(v -> Response.accepted().build())
                     .exceptionally(t -> {
                         LOG.error("Failed to produce message", t);
-                        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                                .entity("Service unavailable: Kafka producer failure")
-                                .build();
+                        return serviceUnavailableResponse();
                     });
         } catch (Exception e) {
             LOG.error("Synchronous overflow or failure producing message", e);
-            return CompletableFuture.completedFuture(Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                    .entity("Service unavailable: Kafka producer failure")
-                    .build());
+            return CompletableFuture.completedFuture(serviceUnavailableResponse());
         }
+    }
+
+    private static Response serviceUnavailableResponse() {
+        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                .entity("Service unavailable: Kafka producer failure")
+                .build();
     }
 }

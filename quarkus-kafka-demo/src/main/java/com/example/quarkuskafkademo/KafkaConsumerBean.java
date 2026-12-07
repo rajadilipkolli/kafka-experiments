@@ -12,17 +12,19 @@ public class KafkaConsumerBean {
 
     private static final Logger LOG = Logger.getLogger(KafkaConsumerBean.class);
     public static final int DEFAULT_CAPACITY = 1000;
-    // Queue used by tests to assert received messages. Production can ignore it.
-    private static BlockingQueue<String> RECEIVED = new LinkedBlockingQueue<>(DEFAULT_CAPACITY);
+    private static final Object QUEUE_LOCK = new Object();
+    // Per-instance queue used by tests to assert received messages. Production can ignore it.
+    private static volatile BlockingQueue<String> received = new LinkedBlockingQueue<>(DEFAULT_CAPACITY);
 
     /** Retains the received message for polling, discarding the oldest message when full. */
     @Incoming("demo-in")
     public void receive(String message) {
         LOG.infof("Received: %s", message);
-        synchronized (RECEIVED) {
-            if (!RECEIVED.offer(message)) {
-                RECEIVED.poll();
-                RECEIVED.offer(message);
+        synchronized (QUEUE_LOCK) {
+            BlockingQueue<String> queue = received;
+            if (!queue.offer(message)) {
+                queue.poll();
+                queue.offer(message);
             }
         }
     }
@@ -36,7 +38,7 @@ public class KafkaConsumerBean {
      */
     public static String pollMessage(long timeout, TimeUnit unit) {
         try {
-            return RECEIVED.poll(timeout, unit);
+            return received.poll(timeout, unit);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
@@ -45,10 +47,12 @@ public class KafkaConsumerBean {
 
     /** Returns the number of received messages currently retained for polling. */
     public static int getReceivedCount() {
-        return RECEIVED.size();
+        return received.size();
     }
 
     public static void setCapacityForTesting(int capacity) {
-        RECEIVED = new LinkedBlockingQueue<>(capacity);
+        synchronized (QUEUE_LOCK) {
+            received = new LinkedBlockingQueue<>(capacity);
+        }
     }
 }
