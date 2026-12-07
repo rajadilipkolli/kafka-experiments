@@ -169,4 +169,22 @@ public class ProducerResourceTest {
                 .get(5, TimeUnit.SECONDS);
         assertThat(response.getStatus(), equalTo(500));
     }
+
+    @Test
+    void testProduceBlankOrNullPayloadReturns400WithoutSending() throws Exception {
+        TestEmitter emitter = new TestEmitter();
+        producerResource.emitter = emitter;
+
+        Response blankResponse =
+                producerResource.produce("   ").toCompletableFuture().get(5, TimeUnit.SECONDS);
+        Response nullResponse =
+                producerResource.produce(null).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        Response nullPojoResponse =
+                producerResource.producePojo(null).toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+        assertThat(blankResponse.getStatus(), equalTo(400));
+        assertThat(nullResponse.getStatus(), equalTo(400));
+        assertThat(nullPojoResponse.getStatus(), equalTo(400));
+        assertThat(emitter.called, equalTo(false));
+    }
 }
