@@ -17,6 +17,8 @@ public class OtelTestResource implements QuarkusTestResourceLifecycleManager {
         lgtm.start();
 
         return Map.of(
+                "quarkus.otel.exporter.otlp.protocol",
+                "http/protobuf",
                 "quarkus.otel.exporter.otlp.endpoint",
                 lgtm.getOtlpHttpUrl(),
                 "quarkus.otel.bsp.schedule.delay",
