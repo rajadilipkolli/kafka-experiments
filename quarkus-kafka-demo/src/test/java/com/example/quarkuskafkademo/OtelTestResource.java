@@ -12,7 +12,7 @@ public class OtelTestResource implements QuarkusTestResourceLifecycleManager {
 
     @Override
     public Map<String, String> start() {
-        lgtm = new LgtmStackContainer(DockerImageName.parse("grafana/otel-lgtm:0.42.0"))
+        lgtm = new LgtmStackContainer(DockerImageName.parse("grafana/otel-lgtm:0.43.0"))
                 .withStartupTimeout(Duration.ofMinutes(2));
         lgtm.start();
 
