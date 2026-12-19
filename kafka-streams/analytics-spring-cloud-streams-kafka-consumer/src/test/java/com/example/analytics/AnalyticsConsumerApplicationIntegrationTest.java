@@ -8,9 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.analytics.common.AbstractIntegrationTest;
 import com.example.analytics.model.PageViewEvent;
+import jakarta.servlet.ServletException;
 import java.security.SecureRandom;
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
+import org.apache.kafka.streams.errors.InvalidStateStoreException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.support.KafkaHeaders;
@@ -24,7 +25,7 @@ class AnalyticsConsumerApplicationIntegrationTest extends AbstractIntegrationTes
     private final String[] pages = {"home", "products", "checkout", "cart", "about"};
 
     @BeforeEach
-    void setUpData() throws InterruptedException {
+    void setUpData() {
         // Publish some test events to Kafka
         for (int i = 0; i < 5; i++) {
             PageViewEvent pageViewEvent =
@@ -40,14 +41,16 @@ class AnalyticsConsumerApplicationIntegrationTest extends AbstractIntegrationTes
 
             kafkaTemplate.send(message);
         }
-
-        // Wait for processing to complete
-        TimeUnit.SECONDS.sleep(2);
     }
 
     @Test
     void verifyProcessing() {
-        await().atMost(Duration.ofSeconds(5))
+        await().atMost(Duration.ofSeconds(30))
+                // The store can be unavailable while Kafka Streams is assigning partitions.
+                .ignoreExceptionsMatching(
+                        failure ->
+                                failure instanceof ServletException
+                                        && failure.getCause() instanceof InvalidStateStoreException)
                 .untilAsserted(
                         () -> {
                             // Call the controller endpoint to get the processed data
